@@ -34,7 +34,7 @@ from shared import journeys, map_style, route_visibility
 
 EMPTY = {"type": "FeatureCollection", "features": []}
 DISPLAY_KEY = gmw.PLAYER_DISPLAY_KEY
-OVERLAY_IDS = {"topo": "topo-overlay", "sat": "sat-overlay"}
+OVERLAY_IDS = {"terrain": "terrain-overlay", "topo": "topo-overlay", "sat": "sat-overlay"}
 
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 
@@ -227,7 +227,11 @@ def test_post_then_get_returns_the_values_and_only_on_and_opacity(base):
     sent = {"topo": {"on": True, "opacity": 0.4}, "sat": {"on": False, "opacity": 1}}
     assert _post(base + "/api/map-overlays", sent) == 200
     got = _state(base)
-    assert got == {"topo": {"on": True, "opacity": 0.4}, "sat": {"on": False, "opacity": 1.0}}
+    assert got == {
+        "terrain": {"on": False, "opacity": 0.55},
+        "topo": {"on": True, "opacity": 0.4},
+        "sat": {"on": False, "opacity": 1.0},
+    }
     assert all(set(v) == {"on", "opacity"} for v in got.values())
 
 
@@ -296,7 +300,11 @@ def test_a_payload_naming_one_overlay_leaves_the_other_alone(base):
     assert _post(base + "/api/map-overlays",
                  {"topo": {"on": True, "opacity": 0.3}, "sat": {"on": True, "opacity": 0.9}}) == 200
     assert _post(base + "/api/map-overlays", {"sat": {"on": False}}) == 200
-    assert _state(base) == {"topo": {"on": True, "opacity": 0.3}, "sat": {"on": False, "opacity": 0.9}}
+    assert _state(base) == {
+        "terrain": {"on": False, "opacity": 0.55},
+        "topo": {"on": True, "opacity": 0.3},
+        "sat": {"on": False, "opacity": 0.9},
+    }
 
 
 def test_an_empty_object_is_a_valid_no_op(base):
@@ -550,7 +558,8 @@ async function boot(o) {
   const els = {};
   M.el = id => els[id];
   const defs = CFG.kind === 'workshop'
-    ? {'topo-toggle': {}, 'topo-opacity': {value: '55'}, 'topo-share': {}, 'sat-toggle': {}, 'sat-opacity': {value: '60'},
+    ? {'terrain-toggle': {}, 'terrain-opacity': {value: '55'}, 'terrain-share': {},
+       'topo-toggle': {}, 'topo-opacity': {value: '55'}, 'topo-share': {}, 'sat-toggle': {}, 'sat-opacity': {value: '60'},
        'sat-share': {}, 'preview-toggle': {}, 'peak-toggle': {checked: true}}
     : {'follow-btn': {}, 'layers-btn': {}, 'layers-panel': {hidden: true}};
   Object.keys(defs).forEach(id => { els[id] = makeEl(id, defs[id]); });
@@ -676,10 +685,10 @@ def test_player_overlay_layers_exist_and_are_hidden_before_any_poll(tmp_path):
            types: {topo: L['topo-overlay'].type, sat: L['sat-overlay'].type},
            srcs: Object.keys(m.map.sources).filter(k => /overlay/.test(k))});
     """)
-    assert sorted(r["ids"]) == ["sat-overlay", "topo-overlay"]
+    assert sorted(r["ids"]) == ["sat-overlay", "terrain-overlay", "topo-overlay"]
     assert r["vis"] == {"topo": "none", "sat": "none"}
     assert r["types"] == {"topo": "raster", "sat": "raster"}
-    assert sorted(r["srcs"]) == ["sat-overlay", "topo-overlay"]
+    assert sorted(r["srcs"]) == ["sat-overlay", "terrain-overlay", "topo-overlay"]
 
 
 @needs_node
@@ -1014,7 +1023,7 @@ def test_player_layers_carry_only_player_filtered_data(tmp_path):
     assert set(r["routes"]) == PLAYER_ROUTES
     assert set(r["journeys"]) == PLAYER_JOURNEYS and set(r["journeys-hit"]) == PLAYER_JOURNEYS
     assert set(r) == set(map_style.LOCATION_LAYER_IDS) | {
-        "routes", "journeys", "journeys-hit", "topo-overlay", "sat-overlay"} | (set(r) & {"regions-fill", "regions-line"}) \
+        "routes", "journeys", "journeys-hit", "terrain-overlay", "topo-overlay", "sat-overlay"} | (set(r) & {"regions-fill", "regions-line"}) \
         | set(map_style.SETTLEMENT_LAYER_IDS)
 
 
@@ -1033,7 +1042,7 @@ def test_workshop_publishes_both_overlays_off_on_load_and_share_defaults_unticke
       out({posts: m.posts, shares: [m.el('topo-share').checked, m.el('sat-share').checked],
            urls: [...new Set(m.fetches.filter(f => f.method === 'POST').map(f => f.url))]});
     """)
-    assert r["posts"] == [{"topo": {"on": False, "opacity": 0.55}, "sat": {"on": False, "opacity": 0.6}}]
+    assert r["posts"] == [{"terrain": {"on": False, "opacity": 0.55}, "topo": {"on": False, "opacity": 0.55}, "sat": {"on": False, "opacity": 0.6}}]
     assert r["shares"] == [False, False]
     assert r["urls"] == ["/api/map-overlays"]
 
@@ -1066,7 +1075,7 @@ def test_each_overlay_publishes_its_own_key(tmp_path):
       m.el('sat-share').checked = true; m.el('sat-share').fire('change');
       out(m.posts[m.posts.length - 1]);
     """)
-    assert r == {"topo": {"on": False, "opacity": 0.55}, "sat": {"on": True, "opacity": 0.6}}
+    assert r == {"terrain": {"on": False, "opacity": 0.55}, "topo": {"on": False, "opacity": 0.55}, "sat": {"on": True, "opacity": 0.6}}
 
 
 @needs_node
@@ -1129,7 +1138,7 @@ def test_share_and_overlay_state_persist_in_the_session_and_publish_on_load(tmp_
       m.el('topo-share').checked = false; m.el('topo-share').fire('change');
       out({boot1, sess: [m.sess._wsTopoShare, m.sess._wsSatShare]});
     """)
-    assert r["boot1"]["posts"][0] == {"topo": {"on": True, "opacity": 0.3}, "sat": {"on": False, "opacity": 0.6}}
+    assert r["boot1"]["posts"][0] == {"terrain": {"on": False, "opacity": 0.55}, "topo": {"on": True, "opacity": 0.3}, "sat": {"on": False, "opacity": 0.6}}
     assert r["boot1"]["shares"] == [True, True] and r["boot1"]["vis"] == "visible"
     assert r["sess"] == ["0", "0"]
 
