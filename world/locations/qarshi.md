@@ -5,11 +5,11 @@ domain: world
 parent_region: central-asian-hubs
 doc_type: canon
 content_type: location
-visibility: gm_secrets
+visibility: public
 status: draft
 created: 2026-09-01
 description: "PLACEHOLDER — location pending. Prose pass pending."
-last_updated: 2026-11-07
+last_updated: 2026-11-30
 location:
 - 38.864766
 - 65.816615
