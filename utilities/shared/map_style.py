@@ -202,6 +202,9 @@ def settlements_layers_js(source: str = "settlements") -> str:
 # exactly. Only "Peak labels" is wanted, and only in the Workshop (a GM reference
 # behind a checkbox); the rest are hidden on both maps, and the player map hides
 # "Peak labels" too. A different style needs these ids re-checked.
+#
+# The full maps' base is now MAPTILER_BASE_STYLE_ID (#415), which has none of these
+# layers: hiding them is a no-op there and the Workshop disables the checkbox.
 BASEMAP_PEAK_LAYER = "Peak labels"
 BASEMAP_HIDDEN_LAYERS = (
     "Peak labels (US)",
@@ -324,18 +327,25 @@ def check_tier_coverage() -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# Raster overlays (Topo, Satellite)
+# Raster overlays (Terrain, Topo, Satellite)
 # ---------------------------------------------------------------------------
 
 # (key, source+layer id, MapTiler tile path, default opacity). The GM owns these:
 # the Workshop switches them and the devserver relays "on" and "opacity" to the
 # player map (GET /api/map-overlays). Players have no control over them.
 #
+# List order is stacking order, so Terrain is first: it is the previous base map
+# ("Topo-Tarim-copy") as flattened tiles, because a whole vector style cannot be
+# faded with one setting. Its peak labels are baked into those tiles; to drop
+# them, point TERRAIN_OVERLAY_MAP_ID at a copy of the style that hides them.
+#
 # Topo is the GM's own "custom campaign style" (relief, rivers and lakes only),
 # not MapTiler's stock topo-v2, which bakes real-world place names, borders,
 # roads and peak glyphs into the raster. Edit the style in MapTiler Cloud.
+TERRAIN_OVERLAY_MAP_ID = "01a074c7-536a-71cb-b0d8-9e7fe4fd1100"
 TOPO_OVERLAY_MAP_ID = "019e13d9-26c8-7cd9-bf8d-64d83f66624e"
 RASTER_OVERLAYS: list[tuple[str, str, str, float]] = [
+    ("terrain", "terrain-overlay", f"maps/{TERRAIN_OVERLAY_MAP_ID}/{{z}}/{{x}}/{{y}}.png", 0.55),
     ("topo", "topo-overlay", f"maps/{TOPO_OVERLAY_MAP_ID}/{{z}}/{{x}}/{{y}}.png", 0.55),
     ("sat",  "sat-overlay",  "tiles/satellite-v2/{z}/{x}/{y}.jpg", 0.6),
 ]
@@ -344,7 +354,7 @@ OVERLAY_DEFAULT_OPACITY: dict[str, float] = {o[0]: o[3] for o in RASTER_OVERLAYS
 
 
 def raster_overlays_js(maptiler_key: str) -> str:
-    """JS adding both raster overlays, hidden. Call it before any custom data
+    """JS adding the raster overlays, hidden. Call it before any custom data
     layer so they sit beneath routes, journeys and locations."""
     out = []
     for _key, layer_id, path, opacity in RASTER_OVERLAYS:

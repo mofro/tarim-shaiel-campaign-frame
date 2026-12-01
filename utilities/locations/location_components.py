@@ -186,6 +186,10 @@ _load_dotenv()
 
 MAPTILER_STYLE_ID = '01a074c7-536a-71cb-b0d8-9e7fe4fd1100'  # topo-tarim-copy (clean topo, no roads)
 # MAPTILER_STYLE_ID = '019e13d9-26c8-7cd9-bf8d-64d83f66624e'  # custom campaign style
+# Base style of the two full maps (Workshop and player). The public location pages
+# and mini-maps stay on MAPTILER_STYLE_ID, which the full maps now draw as their
+# "Terrain map" overlay (shared/map_style.py).
+MAPTILER_BASE_STYLE_ID = '01a1b982-d41d-7242-8256-faaa1b57271d'  # aquarelle-tarim (watercolor)
 MAPTILER_KEY = os.environ.get('MAPTILER_KEY', '')
 if not MAPTILER_KEY:
     print(

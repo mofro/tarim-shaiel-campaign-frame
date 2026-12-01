@@ -28,7 +28,7 @@ from geojson import settlement_overlay
 from locations.categories import CATEGORIES, type_icons
 from locations.location_parser import load_all_locations
 from locations.map_icons import ICON_NAMES, icon_registration_js
-from locations.location_components import MAPTILER_STYLE_URL, MAPTILER_KEY, MAPTILER_STYLE_ID
+from locations.location_components import MAPTILER_STYLE_URL, MAPTILER_KEY, MAPTILER_STYLE_ID, MAPTILER_BASE_STYLE_ID
 from shared import journeys, map_style, route_visibility, travel_time
 
 LOCATIONS_DIR = VAULT_ROOT / "world" / "locations"
@@ -494,8 +494,8 @@ body.rt-selected #insp-single { display:none; }
   white-space:nowrap; color:#c8a84a; text-transform:uppercase; letter-spacing:0.06em; }
 #layers-dropdown label + label { margin-top:5px; }
 #layers-dropdown hr { border:none; border-top:1px solid rgba(184,146,44,0.25); margin:6px 0 5px; }
-#topo-toggle,#sat-toggle { accent-color:#b8922c; cursor:pointer; }
-#topo-opacity,#sat-opacity { accent-color:#b8922c; width:72px; cursor:pointer; }
+#terrain-toggle,#topo-toggle,#sat-toggle { accent-color:#b8922c; cursor:pointer; }
+#terrain-opacity,#topo-opacity,#sat-opacity { accent-color:#b8922c; width:72px; cursor:pointer; }
 #ws-zoom { margin-left:auto; color:var(--muted); font-size: var(--fs-2); letter-spacing:0.06em; }
 #ws-zoom-val { color:#c8a84a; font-weight:bold; }
 #layers-dropdown label.ov-share { margin-top:2px; padding-left:22px; font-size: var(--fs-2);
@@ -2569,16 +2569,20 @@ def _build_app_js(style_url: str, icons_js: str, maptiler_key: str = "") -> str:
         'map.setPaintProperty(layerId,"raster-opacity",parseInt(opc.value)/100);'
         'try{sessionStorage.setItem(ssOp,opc.value);}catch(e){}'
         'clearTimeout(_ovTimer);_ovTimer=setTimeout(_pubOverlays,250);});}\n'
+        '_wireOverlay("terrain","terrain-overlay","_wsTerrainOn","_wsTerrainOp","_wsTerrainShare");'
         '_wireOverlay("topo","topo-overlay","_wsTopoOn","_wsTopoOp","_wsTopoShare");'
         '_wireOverlay("sat","sat-overlay","_wsSatOn","_wsSatOp","_wsSatShare");'
         '_pubOverlays();\n'
 
         # Peak markers: the basemap's "Peak labels" layer, shown by default,
-        # sessionStorage-persisted. The player map always hides it.
+        # sessionStorage-persisted. The player map always hides it. A base style
+        # without that layer disables the checkbox and leaves the stored choice.
         '(function(){'
         'var cb=document.getElementById("peak-toggle"),pid='
         + json.dumps(map_style.BASEMAP_PEAK_LAYER) +
         ';'
+        'if(!map.getLayer(pid)){cb.checked=false;cb.disabled=true;'
+        'cb.closest("label").title="This base map has no peak labels";return;}'
         'try{if(sessionStorage.getItem("_wsPeaks")==="0")cb.checked=false;}catch(e){}'
         'function apply(){if(map.getLayer(pid))'
         'map.setLayoutProperty(pid,"visibility",cb.checked?"visible":"none");}'
@@ -2600,7 +2604,8 @@ def _build_app_js(style_url: str, icons_js: str, maptiler_key: str = "") -> str:
 
         'map.on("error",function(e){'
         'var src=e&&e.sourceId;'
-        'var _cfg={"topo-overlay":"topo-toggle","sat-overlay":"sat-toggle"};'
+        'var _cfg={"terrain-overlay":"terrain-toggle","topo-overlay":"topo-toggle",'
+        '"sat-overlay":"sat-toggle"};'
         'if(!src||!_cfg[src])return;'
         'var status=e.error&&(e.error.status||e.error.statusCode||null);'
         'var tid=_cfg[src];'
@@ -3138,7 +3143,7 @@ def _build_html(
     settlements_geojson = settlements_geojson or {"type": "FeatureCollection", "features": []}
     town_index = town_index or []
     style_url = (
-        f"https://api.maptiler.com/maps/{MAPTILER_STYLE_ID}/style.json?key={maptiler_key}"
+        f"https://api.maptiler.com/maps/{MAPTILER_BASE_STYLE_ID}/style.json?key={maptiler_key}"
     )
     icons_js = icon_registration_js()
 
@@ -3196,6 +3201,9 @@ def _build_html(
         '      <div id="ws-subheader">\n'
         '        <button id="layers-btn">⊞ Layers</button>\n'
         '        <div id="layers-dropdown" hidden>\n'
+        '          <label><input type="checkbox" id="terrain-toggle"> Terrain map\n'
+        '            <input type="range" id="terrain-opacity" min="0" max="100" value="55" title="Opacity"></label>\n'
+        '          <label class="ov-share"><input type="checkbox" id="terrain-share"> Share with players</label>\n'
         '          <label><input type="checkbox" id="topo-toggle"> Topo overlay\n'
         '            <input type="range" id="topo-opacity" min="0" max="100" value="55" title="Opacity"></label>\n'
         '          <label class="ov-share"><input type="checkbox" id="topo-share"> Share with players</label>\n'
@@ -3427,7 +3435,7 @@ def _build_player_html(
     journey_info = journey_info or {}
     settlements_geojson = settlements_geojson or {"type": "FeatureCollection", "features": []}
     style_url = (
-        f"https://api.maptiler.com/maps/{MAPTILER_STYLE_ID}/style.json?key={maptiler_key}"
+        f"https://api.maptiler.com/maps/{MAPTILER_BASE_STYLE_ID}/style.json?key={maptiler_key}"
     )
     icons_js = icon_registration_js()
     data_js = (
